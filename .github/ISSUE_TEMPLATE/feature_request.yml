@@ -1,33 +1,33 @@
 name: Feature request
-description: Suggest a capability or a usability improvement.
+description: 建议一个能力或易用性改进。
 title: "[feat] "
 labels: ["enhancement"]
 body:
   - type: textarea
     id: problem
     attributes:
-      label: Problem
-      description: What are you unable to do today, and why does it matter?
+      label: 问题
+      description: 现在做不到什么，为什么重要？
     validations:
       required: true
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed behavior
-      description: What the tool / panel / scenario grammar should do.
+      label: 期望行为
+      description: 工具 / 面板 / 解码器 spec 应该怎样？
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives considered
-      description: Workarounds you already tried (e.g. a scan script or FSM scenario).
+      label: 考虑过的替代方案
+      description: 试过哪些 workaround（例如自定义 decoder spec）。
   - type: checkboxes
     id: scope
     attributes:
-      label: Scope
+      label: 范围
       options:
-        - label: This is not a generic trigger engine / editor request (out of scope by design).
+        - label: 这不是让插件重新变成通用触发引擎/编辑器（首版刻意不做）。
           required: true
-        - label: I checked docs/ and existing issues for the same idea.
+        - label: 我查过 docs/ 和已有 issue。
           required: false

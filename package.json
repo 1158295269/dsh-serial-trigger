@@ -1,8 +1,8 @@
 {
   "name": "dsh-serial-trigger",
-  "version": "0.3.13",
+  "version": "1.0.0",
   "type": "module",
-  "description": "DSH serial assistant: lossless capture, incremental tail, byte-level reverse lookup, workspace scan marks and a live FSM middleware for the serial port. · 面向 DSH 的串口助手：无损录制、增量读取、字节级回查、工作区扫描标记与实时状态机中间件。",
+  "description": "Minimal serial debugging for DSH: the human opens one port into a chosen directory, raw bytes stream to disk, and the agent queries, decodes HEX/text protocols and renders waveforms without flooding its context.",
   "main": "./src/index.mjs",
   "exports": {
     ".": "./src/index.mjs",
@@ -12,10 +12,6 @@
   },
   "scripts": {
     "test": "node --test --test-force-exit \"test/*.test.mjs\"",
-    "test:ui": "node test/ui/run.mjs --base %DSH_BASE% --token %DSH_TOKEN%",
-    "bench": "node bench/lag.mjs 50",
-    "check:serial": "node bin/shell-check.mjs",
-    "check:rules": "node bin/rules-check.mjs",
     "prepublishOnly": "node --test --test-force-exit \"test/*.test.mjs\""
   },
   "engines": {
@@ -57,8 +53,10 @@
     "serial",
     "serialport",
     "uart",
-    "capture",
-    "fsm"
+    "waveform",
+    "hex",
+    "debugging",
+    "capture"
   ],
   "publishConfig": {
     "access": "public"
