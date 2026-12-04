@@ -151,7 +151,7 @@ export function createScanner(ctx) {
 
 - Recordings stay on the local machine under `dataRoot`; nothing is uploaded.
 - One writer per port. A tool `serial_open` takes the port over cleanly; a non-owner can only read via `serial_tail` (writes/close return `E_NOT_OWNER`).
-- The model cannot delete recordings. Only a human archiving a conversation deletes that conversation's recordings; recordings opened by a human in the panel are never auto-deleted.
+- The model cannot delete recordings. **Archiving a conversation permanently deletes every recording attributed to it, including recordings you opened yourself in the panel.** "Never auto-deleted" refers only to retention/cleanup: the plugin never deletes human-origin recordings on its own. To keep one, close its port first, then copy the `.slog` (and its `.marks` folder) out of `dataRoot` before archiving.
 - Scan scripts and FSM scenarios are ordinary files in your workspace, versioned by your git. The sandbox prevents imports and restricts file reads, but treat them as your own code.
 
 ## Compatibility
@@ -163,7 +163,7 @@ export function createScanner(ctx) {
 ## Development
 
 ```bash
-npm test                              # 170 unit tests (~30 s)
+npm test                              # 171 unit tests (~30 s)
 node bin/shell-check.mjs COM8         # real-device gate: byte transparency, handles, index (7 checks)
 node bin/rules-check.mjs COM8         # scan / marks / byte refs / sandbox guards (12 checks)
 node bench/lag.mjs 50                 # throughput / latency benchmark

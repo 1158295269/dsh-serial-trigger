@@ -80,13 +80,18 @@ not exist: the error message contains the resolved absolute path.
   opened in the panel.
 - **The model cannot delete recordings.** `serial_cleanup` only returns a retention
   plan; passing a plan id fails with `E_READ_ONLY`.
-- Deleting recordings is a human action:
-  - archiving a conversation deletes all recordings attributed to it (the plugin
+- Deletion paths and protections:
+  - archiving a conversation deletes **all** recordings attributed to it,
+    including panel-opened (`origin=human`) ones: attribution is the capture
+    row's `session_id`, and `origin` is not consulted on this path (the plugin
     watches `<dshHome>/storages/workspace.json` → `global.archivedSessionIds`
     on mount and every `archivePollMs`);
   - closing a conversation, finishing a sub-agent session, or quitting the app
     **does not** delete recordings;
-  - human-origin recordings are never auto-deleted.
+  - retention/cleanup (`serial_cleanup`) never touches human-origin recordings;
+    archiving is the one path where origin does not protect a capture.
+  - To keep a recording, close its port and copy the `.slog` (and its `.marks`
+    folder) outside `dataRoot` before archiving.
 - A single file delete has a 5 s timeout; a stuck file is kept and logged.
 
 ## Replay (HTTP API only)

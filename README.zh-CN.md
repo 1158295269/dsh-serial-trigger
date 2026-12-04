@@ -140,7 +140,7 @@ export function createScanner(ctx) {
 
 - 录制只写本机 `dataRoot`，不上传。
 - 一个端口一个写者：工具 `serial_open` 会自动接管（对方正常收尾）；非持有者只能 `serial_tail` 只读，写入/关闭得 `E_NOT_OWNER`。
-- 模型不能删除录制；只有用户归档会话时该会话录制才会被删；面板里人自己开的录制永不自动删。
+- 模型不能删除录制。**归档会话会永久删除归属该会话的全部录制——包括你在面板里手动打开的录制**；「永不自动删除」只指保留策略/清理，插件不会自行删除人的录制。要保留某条录制：先关闭它的端口，把 `.slog`（连同同名 `.marks` 目录）复制到 `dataRoot` 之外，再归档。
 - 扫描脚本与 FSM 场景就是工作区里的普通文件，由你的 git 管理；沙箱禁止 import、限制文件读取，但仍应把它们当自己的代码对待。
 
 ## 兼容性
@@ -152,7 +152,7 @@ export function createScanner(ctx) {
 ## 开发
 
 ```bash
-npm test                              # 170 项单测（约 30s）
+npm test                              # 171 项单测（约 30s）
 node bin/shell-check.mjs COM8         # 真机门禁：字节透明/句柄/索引（7 项）
 node bin/rules-check.mjs COM8         # 扫描/标记/字节引用/沙箱守卫（12 项）
 node bench/lag.mjs 50                 # 吞吐/延迟基准

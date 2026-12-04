@@ -339,7 +339,8 @@ export class Store {
   /** Every capture attributed to one conversation (used when a session is archived). */
   listCapturesOfSession(sessionId) {
     if (!sessionId) return [];
-    return this.db.prepare('SELECT id FROM captures WHERE session_id = ?').all(String(sessionId));
+    // origin rides along so the archive path can report what it deleted.
+    return this.db.prepare('SELECT id, origin FROM captures WHERE session_id = ?').all(String(sessionId));
   }
 
   async planCleanup({ olderThanDays = 0, keepLast = 0, project, includeHuman = false } = {}) {
@@ -382,9 +383,7 @@ export class Store {
     const failed = [];
     for (const id of plan.ids) {
       try {
-        const dir = this.marksDir(id);
         await this.deleteCapture(id);
-        await rm(ioPath(dir), { recursive: true, force: true }).catch(() => {});
         removed.push(id);
       } catch (err) {
         failed.push({ captureId: id, error: err.code || err.message });
@@ -557,6 +556,10 @@ export class Store {
         });
       }
     }
+    // Marks are a sidecar directory next to the capture; a capture and its marks
+    // are one unit of evidence, so deleting one deletes the other. Best effort: a
+    // stuck marks file must not keep the index row (or the archive) alive.
+    await rm(ioPath(this.marksDir(captureId)), { recursive: true, force: true }).catch(() => {});
     this.db.prepare('DELETE FROM captures WHERE id = ?').run(captureId);
     return { captureId, removed, path: row.path };
   }

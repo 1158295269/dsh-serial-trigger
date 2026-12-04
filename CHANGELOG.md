@@ -8,9 +8,26 @@ git tag `vX.Y.Z` on `main`; the sections below are headed with the tag, dated by
 tag's commit, and ordered newest first. Entries are curated from the commit history and
 cover changes users can observe in the plugin, its model-facing tools, the web panel, the
 documentation and the npm packaging. Internal refactors and test-only changes are omitted.
-The top section (`0.3.12`) is the current unreleased development version — documentation
-and release preparation, not tagged yet. Untagged intermediate versions are folded into the
-next tagged release, and the affected section notes it.
+The `Unreleased` section at the top collects changes since the latest tag. Untagged
+intermediate versions are folded into the next tagged release, and the affected section
+notes it.
+
+## Unreleased
+
+### Fixed
+
+- Archiving a conversation deletes every recording attributed to it, including
+  panel-opened (`origin=human`) ones. The README, SKILL and configuration pages used
+  to imply human-origin recordings were never auto-deleted; they now name the archive
+  exception and the keep-first recipe (close the port, copy the `.slog` and `.marks`
+  out of `dataRoot`, then archive).
+- Deleting a capture now also removes its `.marks` sidecar directory. The archive path
+  used to leave an orphaned `<captureId>.marks` folder behind.
+
+### Changed
+
+- The archive cleanup log now reports the deleted recordings split by origin
+  (`agent=…, human=…`), so a deletion can be audited after the index rows are gone.
 
 ## 0.3.13 - 2026-11-23
 

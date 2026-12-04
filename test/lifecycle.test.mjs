@@ -163,6 +163,50 @@ test('L6 a conversation archived in the host UI loses its recordings', async (t)
   );
 });
 
+// Panel-opened recordings are attributed by session_id as well: archiving deletes
+// them too (SPEC 11.2, docs/configuration.md). L6 only covers a tool-opened
+// capture, so this pins the deliberate behavior and its sidecar cleanup.
+test('L6b archiving also deletes panel-opened recordings and their marks sidecar', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'life6b-'));
+  const home = join(root, 'home');
+  const ctx = fakeCtx();
+  await apply(ctx, { dataRoot: join(root, 'data'), dshHome: home, archivePollMs: 20 });
+  const mounted = currentMount();
+  t.after(async () => { ctx.emit('dispose'); await mounted.service.dispose(); });
+
+  const opened = await mounted.service.open({
+    port: 'MOCK:HUMANARCH',
+    project: 'p',
+    conversation: 'session',
+    sessionId: 's-human-arch',
+    origin: 'human',
+    owner: { kind: 'session', id: 's-human-arch' },
+  });
+  mounted.service.feed(opened.portId, Buffer.from('panel\n'));
+  await mounted.service.close(opened.portId, { force: true });
+
+  const row = mounted.service.store.listCaptures({}).find((c) => c.id === opened.captureId);
+  assert.equal(row.origin, 'human');
+  assert.equal(row.session_id, 's-human-arch');
+  const marksDir = mounted.service.store.marksDir(opened.captureId);
+  await mkdir(marksDir, { recursive: true });
+  await writeFile(join(marksDir, 'unit.jsonl'), '{"type":"meta","label":"unit"}\n', 'utf8');
+
+  await writeArchiveList(home, ['s-human-arch']);
+
+  // deleteCapture unlinks the .slog first, then removes the sidecar and only then
+  // deletes the index row; wait for all three so the assertion cannot race the
+  // middle step.
+  assert.equal(
+    await waitFor(
+      () => !existsSync(opened.path) && !existsSync(marksDir) && mounted.service.store.listCapturesOfSession('s-human-arch').length === 0,
+      4000,
+    ),
+    true,
+    'archiving must delete a panel-opened recording, its marks sidecar and its index row',
+  );
+});
+
 test('L7 a conversation archived while the plugin was down is reconciled on mount', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'life7-'));
   const home = join(root, 'home');

@@ -122,9 +122,9 @@ serial_fsm_stop {runId}                                → {runId, stopped, pers
 
 ## 录制归属与清理
 
-- `origin='agent'`（工具开的）/ `'human'`（面板开的）；**人的录制永不自动删除**。
+- `origin='agent'`（工具开的）/ `'human'`（面板开的）；**人的录制不受保留策略/清理影响**（`serial_cleanup` 只规划 agent 录制）。
 - `serial_cleanup({olderThanDays?, keepLast?, project?, includeHuman?})` 只读，返回保留计划 `{planId, count, skippedHuman, bytes, items, truncated}`；传 `planId` → `E_READ_ONLY`（删除不是模型能发起的动作）。
-- **归档即清**：用户归档会话时，该会话的录制被删；**关闭会话/子 agent 结束不删**（v0.3.6 起）。宿主退出不删。
+- **归档即清**：用户归档会话时，该会话名下的**所有**录制被删（含面板 `origin='human'`；归属依据是录制行的 `session_id`）；**关闭会话/子 agent 结束不删**（v0.3.6 起）。宿主退出不删。要保留：先 `serial_close`，把 `.slog`（连同 `.marks`）复制出 `dataRoot` 再归档。
 
 ## 错误码速查
 
