@@ -86,15 +86,23 @@ async function purgeSessionCaptures(service, sessionId) {
   let rows = [];
   try { rows = service.store.listCapturesOfSession(sessionId); } catch { rows = []; }
   const removed = [];
+  // Archiving is the one delete path where origin does not protect a capture
+  // (panel recordings are attributed by session_id too). Count both kinds so the
+  // log answers "what exactly did that archive delete?" after the rows are gone.
+  const byOrigin = { agent: 0, human: 0 };
   for (const row of rows) {
     const timeout = new Promise((resolve) => setTimeout(() => resolve('timeout'), 5000));
     const attempt = service.deleteCapture(row.id).then(() => 'ok').catch((err) => (err && err.code) || 'error');
     const outcome = await Promise.race([attempt, timeout]);
-    if (outcome === 'ok') removed.push(row.id);
-    else console.warn('serial-trigger: held back capture of an archived conversation', row.id, outcome);
+    if (outcome === 'ok') {
+      removed.push(row.id);
+      byOrigin[row.origin === 'agent' ? 'agent' : 'human'] += 1;
+    } else {
+      console.warn('serial-trigger: held back capture of an archived conversation', row.id, row.origin || 'human', outcome);
+    }
   }
   forgetCallsOfSession(sessionId);
-  return removed;
+  return { removed, agent: byOrigin.agent, human: byOrigin.human };
 }
 
 /** How often the host's archive list is re-read. Cheap: one tiny JSON file. */
@@ -134,7 +142,7 @@ async function readArchivedSessionIds(file) {
  * first so an in-flight capture is flushed (and no longer refuses deletion).
  */
 async function purgeConversation(service, sessionId) {
-  if (!sessionId) return [];
+  if (!sessionId) return { removed: [], agent: 0, human: 0 };
   await service.stopRunsOwnedBy([sessionId], 'session-archived').catch(() => {});
   await service.closeOwnedBy([sessionId], 'session-archived').catch(() => {});
   return purgeSessionCaptures(service, sessionId);
@@ -163,9 +171,13 @@ function watchArchivedSessions(service, settings, isShuttingDown) {
       known = new Set(ids);
       for (const id of fresh) {
         if (isShuttingDown()) return;
-        const removed = await purgeConversation(service, id);
-        if (removed.length > 0) {
-          console.warn('serial-trigger: removed ' + removed.length + ' recording(s) of an archived conversation', id);
+        const purged = await purgeConversation(service, id);
+        if (purged.removed.length > 0) {
+          console.warn(
+            'serial-trigger: removed ' + purged.removed.length + ' recording(s) of an archived conversation',
+            id,
+            '(agent=' + purged.agent + ', human=' + purged.human + ')',
+          );
         }
       }
     } catch (err) {
