@@ -37,6 +37,12 @@ Scan results attached to a capture. Each mark carries a byte reference
 (`dir, offset, length`) plus severity/label/code/hypothesis; clicking a mark jumps
 to the referenced bytes in the decoded view.
 
+## Archiving
+
+Archiving the conversation deletes every recording attributed to it, including one
+you opened here. To keep a recording, close its port and copy the `.slog` (and its
+`.marks` folder) out of `dataRoot` before archiving.
+
 ## Permissions
 
 | Action | Rule |

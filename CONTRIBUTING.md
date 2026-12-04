@@ -29,7 +29,7 @@ tests, hardware gates and real recordings settle arguments.
 ## Gates before a PR
 
 ```bash
-npm test                       # 170 unit tests, must be green
+npm test                       # 171 unit tests, must be green
 node --test --test-force-exit test/tool-output.test.mjs   # tool boundary fast check
 node bin/shell-check.mjs COM8  # hardware: byte transparency, handles, index
 node bin/rules-check.mjs COM8  # hardware: scan/marks/bytes/sandbox guards
