@@ -10,3 +10,6 @@ test/ui/out/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# package dry-run artifacts
+*.tgz

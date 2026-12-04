@@ -1,53 +1,40 @@
-# The `串口` panel
+# 面板
 
-The panel is a conversation-view tab (next to `对话` and `轨迹`, labelled `串口`).
-It talks to the same service as the tools, so what the model records and what the
-panel shows cannot diverge. The UI language is Chinese; the labels below are quoted
-as they appear.
+左侧栏的 **串口** 是一个全局面板（`sidebar.panellist` + `main` key），不属于某个会话。
 
-## Terminal (`终端`)
+## 顶部
 
-- Live tail of the current port with auto-scroll; the stream is the same lossless
-  byte stream that is being recorded.
-- **RX / TX / 全部** filter chips.
-- **Search** over the visible lines with match navigation.
-- **Line-ending policy**: `any` / `crlf` / `lf` — changes only how the UI splits
-  lines, never what is recorded.
-- **Send box**: text or hex, with an appended ending (`none / CR / LF / CRLF`).
-- **Takeover banner**: when the model (or another session) owns the port, the panel
-  shows the holder and keeps working read-only.
+- **端口**：来自系统串口列表（含友好名）。打开后不可切换，先结束当前录制。
+- **波特率**：常用值下拉；首版只支持标准波特率。
+- **保存目录**：手输路径或点 **浏览…** 调用系统目录选择器。首版选目录而不是文件名。
+- **开始录制 / 结束录制**：开始会创建 `<端口>-<时间戳>.slog`；结束会 flush、关闭设备并保留文件。
+- **刷新**：重新拉取端口/状态。
 
-## Stats (`统计`)
+## 终端
 
-Throughput, received/sent byte counters, line count, capture metadata (port, baud,
-start time, file path), and the current capture id.
+- 实时显示 RX/TX 行，左侧时间戳，右侧方向徽标。
+- 过滤框按子串过滤当前窗口。
+- 只保留最近几千行；完整数据在文件里。
+- 没有换行的 TX 会留在行缓冲里，等后续换行/关闭时出现。
 
-## History
+## 波形
 
-Past captures of the current workspace: filter by project/time/keyword, open the
-decoded view, inspect marks and byte ranges, and export to text/hex/csv.
+- 只有 agent 调用过 `serial_decode` 并激活 adapter 后才出现数据。
+- 画布交互：滚轮缩放、按住拖动平移、双击或“全览”复位。
+- 图例勾选可隐藏通道；右上角显示 adapter 名称和类型。
+- 数据源：端口打开时读实时窗口（最近 4 MiB），关闭后读最后一个录制文件。
 
-Replay (feeding a recorded file into a mock port at a chosen speed) exists on the
-plugin's HTTP API for tooling, but is not a panel button — the model's tool surface
-does not expose it either.
+## 发送
 
-## Marks
+- 文本或 HEX 复选框；HEX 接受 `AA 55 01` 这类格式。
+- 行尾可选无/CR/LF/CRLF。
+- agent 也可以发送；面板不会因此改变开关状态。
 
-Scan results attached to a capture. Each mark carries a byte reference
-(`dir, offset, length`) plus severity/label/code/hypothesis; clicking a mark jumps
-to the referenced bytes in the decoded view.
+## 状态行
 
-## Archiving
+显示录制中/未打开、文件名、RX/TX 字节数、录制时长、当前解析规则。
 
-Archiving the conversation deletes every recording attributed to it, including one
-you opened here. To keep a recording, close its port and copy the `.slog` (and its
-`.marks` folder) out of `dataRoot` before archiving.
+## 注意
 
-## Permissions
-
-| Action | Rule |
-|---|---|
-| view, tail, marks, captures, bytes | visible to everyone |
-| open a busy port | `E_PORT_BUSY` (the panel can take over explicitly) |
-| send / close | owner only; the panel cannot bypass the single-writer rule |
-| after a takeover | the old page learns `E_PORT_REPLACED` and offers to reopen |
+- 打开端口是真实硬件动作；确认端口没有被串口助手/烧录工具占用。
+- 关闭端口后，服务仍保留“上次录制”信息；agent 可以继续查询该文件。

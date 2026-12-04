@@ -1,194 +1,129 @@
 # dsh-serial-trigger
 
-[![npm](https://img.shields.io/npm/v/dsh-serial-trigger.svg)](https://www.npmjs.com/package/dsh-serial-trigger) · [![CI](https://github.com/1158295269/dsh-serial-trigger/actions/workflows/ci.yml/badge.svg)](https://github.com/1158295269/dsh-serial-trigger/actions/workflows/ci.yml) · [简体中文](README.zh-CN.md) · [Changelog](CHANGELOG.md) · [Docs](docs/README.md) · MIT
-
-A DSH (DeepSeek Harness) plugin for real serial work: **lossless capture**, incremental tail, byte-level reverse lookup, workspace scan scripts that emit byte-referenced marks, and a **live FSM middleware** — so the model plans while the script keeps millisecond timing. 18 model-facing tools, a per-conversation panel, MIT licensed.
+Minimal serial debugging for [DSH](https://github.com/deepseek-ai/dsh): a human opens one serial port into a chosen directory, raw bytes stream to disk, and the agent queries, decodes and visualizes the recording without pulling the whole log into its context.
 
 ## Why
 
-A model turn takes seconds; a UART timing window is often a few dozen milliseconds. Asking the model to read the port byte by byte is both slow and unreproducible. This plugin splits the job three ways:
+A serial log is usually both **too large** for a model context and **too raw** (HEX frames, mixed text and binary). This plugin keeps the bytes on disk and gives the agent small, purposeful views of them:
 
-| Layer | Owner | Responsibility |
-|---|---|---|
-| Real time | **FSM** (JSON scenario in your workspace) | send / expect / retry / fall back on timeout |
-| Judgement | **Scan scripts** (ESM in your workspace, re-runnable) | find fault points in a recording, emit byte references |
-| Planning | **The model** | open ports, gather evidence, inject events, read conclusions |
+- template counts and rates instead of raw lines;
+- decoded channels instead of an undifferentiated byte stream;
+- a rendered waveform image instead of thousands of samples;
+- bounded samples and exact axis ranges when it needs to look closer.
 
-Every byte is written to a `.slog` container and indexed in SQLite, so a `captureId` can be re-examined as often as needed — after a context reset, next week, or on a colleague's machine.
+## Design
 
-## Features
-
-- **Ports & capture** — `serial_ports / open / tail / send / close`. One writer per port; tool opens take over cleanly, the panel follows read-only.
-- **Reverse lookup** — `serial_captures / grep / export`. Find a past session by project, time or keyword; export to text / hex / csv without touching the source.
-- **Fault points** — `serial_scan / marks / bytes`. Scripts live in *your* repo (`createScanner(ctx)`); marks are `{dir, offset, length}` references only. Sandboxed: no imports, 20 s default timeout, cancellable, 5 000 marks max.
-- **Live FSM** — `serial_fsm_simulate / start / event / wait / status / stop`. `line:/regex/` and `event:<name>` transitions, `send` must declare `expect + waitMs + goto` (never fire blind), `onTimeout` (retry / goto / mark / severity / stop), state-level `after` timers, one machine per port, offline `simulate` against a recording before touching hardware.
-- **Panel** — a `串口` (Serial) tab inside the conversation: live terminal, RX/TX filter, search, line-ending switch, send box, statistics, history, marks, takeover state.
-- **Ownership & cleanup** — recordings are tagged `origin=agent|human`; the model **cannot delete** recordings (`serial_cleanup` is read-only); only archiving a conversation removes its recordings.
-
-## Panel
-
-The panel is registered as a conversation-view tab (`串口`) beside `对话` and `轨迹`:
-
-- **终端 (Terminal)** — live tail with auto-scroll, RX/TX/all filter, text search with match navigation, line-ending policy (`any / crlf / lf`), send box (text or hex), and a takeover banner when another holder owns the port.
-- **统计 (Stats)** — throughput, byte counts, line count, capture metadata.
-- **History** — list past captures of the workspace, open the decoded view, read marks, export.
-- **Marks** — scan results with byte refs; click through to the exact bytes.
+- **The human owns the port.** Open and close happen in the panel; the agent is read-only for lifecycle and may only send bytes.
+- **One port, one recording.** First version records a single port at a time. Closing the port ends the file.
+- **Choose a directory, not a filename.** The file is named `<port>-<timestamp>.slog` inside the chosen directory; collisions get `-1`, `-2`.
+- **Bytes are the truth.** `.slog` keeps raw RX/TX bytes plus monotonic and wall-clock timestamps. Every view is derived from it.
+- **No index, no cleanup, no archive.** The file is an ordinary file the user owns. The plugin never deletes or scans it later.
+- **No FSM, no scan rules.** Parsing lives in small JSON decoder specs the agent writes for the protocol at hand.
 
 ## Install
 
-Requirements: DSH desktop (tested on `0.2.1-rc.2`), Node.js ≥ 24, and an OS driver for your USB-serial adapter.
+From the DSH plugin market (search "serial"), or add it to a profile:
 
-1. Install into a DSH profile:
-
-   ```bash
-   cd "$DSH_HOME/profiles/desktop"      # the profile that should load it
-   pnpm add dsh-serial-trigger
-   # or, straight from GitHub:
-   # pnpm add github:1158295269/dsh-serial-trigger
-   # or, while developing:
-   # pnpm add link:/path/to/dsh-serial-trigger
-   ```
-
-2. Restart DSH. The package declares `dsh.bundle.patch`, so the host mounts `serial-trigger` from the package and registers the browser panel automatically (`dsh.client`).
-
-3. Optional: override settings in the profile's `cordis.patch.yml` — the row merges into the bundle row with the same id:
-
-   ```yaml
-   - id: serial-trigger
-     config:
-       dataRoot: 'D:/serial-logs'
-       replayRoots:
-         - 'D:/device-logs'
-   ```
-
-4. Verify: open a conversation in DSH and look for the `串口` tab, or ask the agent to run `serial_ports`.
-
-## Configuration
-
-| Key | Default | Meaning |
-|---|---|---|
-| `dataRoot` | `~/.dsh/serial-trigger/data` | Recording root (`.slog` files + `index.db`) |
-| `replayRoots` | `[]` | Folders whose files may be replayed into a mock port |
-| `ringBytes` | `8 MiB` | In-memory byte ring used by `tail` and live subscribers |
-| `archivePollMs` | `2000` | How often the archived-session list is polled (archive deletes its recordings) |
-| `workspaceRoot` | host process cwd | Fallback root for scan scripts and FSM scenarios |
-| `scanRoots` | `[workspaceRoot]` | Explicit allow-list for scan scripts / scenarios |
-| `rulesRoot` | `<workspaceRoot>/.serial/rules` | Conventional location for rule scripts |
-| `dshHome` | `$DSH_HOME` | Where the desktop app keeps the archived-session list |
-
-## Quick start
-
-Tool results always use one envelope: success `{ok:true, data:{…}}`, failure `{ok:false, error:{code, message, hint, fix[], retryable}}`.
-
-```js
-serial_ports                                            // → ports[]
-serial_open({ port: 'COM8', project: 'bringup' })       // → { portId, captureId, path }
-serial_tail({ portId, timeoutMs: 3000 })                // → { lines[], cursor }
-serial_send({ portId, text: 'PING', append: 'lf' })
-serial_close({ portId })                                // → { path, bytesRx, bytesTx, lines }
+```bash
+dsh plugin add dsh-serial-trigger
 ```
 
-Then find it again:
+A linked working copy works too: put the repository in the profile's `node_modules` and mount it through the profile bundle list.
 
-```js
-serial_captures({ project: 'bringup', keyword: 'timeout' })
-serial_grep({ captureId, pattern: 'ASSERT', context: 3 })
-serial_export({ captureId, format: 'text' })
-```
+## Use
 
-## Live FSM in one glance
+1. Open the **串口** entry in the sidebar.
+2. Choose the port, baud rate and save directory, then click **开始录制**.
+3. Watch lines arrive in **终端**; click **结束录制** to flush and close the file.
+4. Ask the agent to work on the recording. It calls `serial_status` first, then `serial_query`, `serial_decode`, `serial_wave` or `serial_send`.
+
+The panel also shows a **波形** tab once the agent has activated a decoder spec: wheel to zoom, drag to pan, double-click to fit, checkboxes to hide channels. The agent gets the same data as a PNG through `serial_wave`.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `serial_status` | Lists real ports, the open port, the current/last recording and the active adapter. |
+| `serial_query` | Returns template clusters with counts/rates or bounded regex hits; never the whole file. |
+| `serial_decode` | Runs a text-line or HEX-frame decoder spec, returns compact stats and channel ranges, and activates the adapter for the panel. |
+| `serial_wave` | Renders decoded channels to a PNG with explicit axis ranges, for `read_image`. |
+| `serial_send` | Sends text or HEX bytes on the open port (optional CR/LF). |
+
+The agent cannot open or close the port.
+
+## Decoder specs
+
+A spec is a JSON object (or a JSON file path). Two kinds are supported.
+
+### Text lines
 
 ```json
 {
-  "name": "handshake",
-  "initial": "idle",
-  "states": {
-    "idle": {
-      "on": {
-        "event:start": {
-          "send": "PING\n",
-          "expect": "line:/PING/",
-          "waitMs": 800,
-          "goto": "linked",
-          "onTimeout": { "retry": 2, "retryDelayMs": 100, "goto": "recovering",
-                         "mark": "no echo", "severity": "warn" }
-        },
-        "line:/^READY/": { "goto": "ready" }
-      },
-      "after": { "ms": 5000, "goto": "recovering", "mark": "no output" }
-    },
-    "ready": { "on": {} },
-    "linked": { "on": {} },
-    "recovering": { "on": {} }
-  }
+  "type": "line",
+  "name": "demo-telemetry",
+  "pattern": "T=([-0-9.]+) H=([-0-9.]+)",
+  "lineEnding": "any",
+  "includeTx": true,
+  "channels": [
+    { "id": "temp", "label": "温度", "unit": "C", "group": 1 },
+    { "id": "hum", "label": "湿度", "unit": "%", "group": 2 }
+  ]
 }
 ```
 
-`serial_fsm_simulate` proves the scenario against a recording (no port, no sends), `serial_fsm_start` runs it live, `serial_fsm_event` injects an event, `serial_fsm_wait` long-polls the next transition, `serial_fsm_stop` persists the marks. Full grammar: [docs/fsm.md](docs/fsm.md).
+Each line is matched by a JavaScript regex; each channel reads one capture group, then applies `scale` and `offset`.
 
-## Scan scripts in one glance
+### HEX frames
 
-```js
-// hb-scan.mjs — must live under the plugin's workspace root (see docs)
-export function createScanner(ctx) {
-  let prevSeq = null;
-  return {
-    record({ t, dir, offset, data }) {
-      if (dir !== 'rx') return null;
-      const text = data.toString('latin1');
-      // ... parse lines, return one mark or an array of marks
-      return { anchor: { dir: 'rx', offset, length: data.length }, t, kind: 'state',
-               severity: 'info', label: 'HB ' + text.length + ' bytes' };
-    },
-    finish() { return null; },
-  };
+```json
+{
+  "type": "frame",
+  "name": "sensor-frame",
+  "sync": [170, 85],
+  "length": { "offset": 2, "size": 1, "endian": "le", "includesHeader": false },
+  "headerSize": 3,
+  "tailSize": 1,
+  "fields": {
+    "temp": { "offset": 3, "type": "i16le" },
+    "hum":  { "offset": 5, "type": "u8" },
+    "flags":{ "offset": 6, "type": "u8" }
+  },
+  "channels": [
+    { "id": "temp", "label": "温度", "unit": "C", "field": "temp", "scale": 0.1 },
+    { "id": "hum",  "label": "湿度", "unit": "%", "field": "hum" }
+  ],
+  "checksum": { "algorithm": "sum8", "from": 0, "to": -2, "storedAt": -1 }
 }
 ```
 
-`serial_scan({ captureId, script }) → serial_marks({ captureId }) → serial_bytes({ captureId, dir, offset, length })`. Marks never carry text — only references. Full contract: [docs/scanning.md](docs/scanning.md).
+Supported field types: `u8 i8 u16le u16be i16le i16be u32le u32be i32le i32be f32le f32be`.
+Supported checksums: `sum8`, `xor8`, `crc16modbus`. Negative indices count from the end of the frame.
 
-## Data, ownership & privacy
+A spec can also be validated or reused by passing `specPath` to `serial_decode` / `serial_wave`.
 
-- Recordings stay on the local machine under `dataRoot`; nothing is uploaded.
-- One writer per port. A tool `serial_open` takes the port over cleanly; a non-owner can only read via `serial_tail` (writes/close return `E_NOT_OWNER`).
-- The model cannot delete recordings. **Archiving a conversation permanently deletes every recording attributed to it, including recordings you opened yourself in the panel.** "Never auto-deleted" refers only to retention/cleanup: the plugin never deletes human-origin recordings on its own. To keep one, close its port first, then copy the `.slog` (and its `.marks` folder) out of `dataRoot` before archiving.
-- Scan scripts and FSM scenarios are ordinary files in your workspace, versioned by your git. The sandbox prevents imports and restricts file reads, but treat them as your own code.
+## Recording format
 
-## Compatibility
+`.slog` is an append-only little-endian container:
 
-- DSH desktop: tested on `0.2.1-rc.2` (`engines.dsh`).
-- Node.js: ≥ 24.
-- OS: Windows 10/11 verified against real hardware; `serialport` 13 also supports macOS/Linux (not exercised by this repo's tests). Mock ports (`MOCK:<name>`) need no hardware.
+- 64-byte header: magic `DSHSLOG1`, version, creation time, port name, baud;
+- records: payload length, monotonic µs, wall-clock ms, kind (RX/TX), flags, raw bytes.
+
+Readers recover the complete-record prefix if a recording is truncated (e.g. power loss). The format is internal; the plugin never asks the user to edit it.
+
+## Limits and security
+
+- One port at a time.
+- HTTP routes are the panel's own same-origin endpoints; they are not a general remote API. Do not expose the DSH web server to untrusted networks with this plugin installed.
+- Opening ports, closing ports and sending bytes are human/agent actions against real hardware. Verify the selected port before recording.
 
 ## Development
 
 ```bash
-npm test                              # 171 unit tests (~30 s)
-node bin/shell-check.mjs COM8         # real-device gate: byte transparency, handles, index (7 checks)
-node bin/rules-check.mjs COM8         # scan / marks / byte refs / sandbox guards (12 checks)
-node bench/lag.mjs 50                 # throughput / latency benchmark
+node --test --test-force-exit "test/*.test.mjs"   # 59 tests
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions and the review checklist.
-
-## Documentation
-
-- [docs/README.md](docs/README.md) — index of the reference pages
-- [docs/tools.md](docs/tools.md) — all 18 tools, parameters, returns, errors
-- [docs/fsm.md](docs/fsm.md) — FSM scenario grammar and patterns
-- [docs/scanning.md](docs/scanning.md) — scan-script contract, marks, sandbox
-- [docs/configuration.md](docs/configuration.md) — settings, data layout, archival semantics
-- [docs/panel.md](docs/panel.md) — the panel in daily use
-- [docs/architecture.md](docs/architecture.md) — internals for contributors
-- [docs/troubleshooting.md](docs/troubleshooting.md) — error codes and FAQ
-- [SKILL.md](SKILL.md) — the compact, agent-facing manual the model loads
-
-## Roadmap & limits
-
-- No generic trigger engine and no automatic wake-up of the model on a fault state (*optional* future extension, not implemented).
-- No automatic reconnect on a dropped device: re-open the port.
-- Runtime settings changes require a DSH restart (config comes from the profile).
+See [docs/](docs/README.md) for the panel, tool and architecture notes.
 
 ## License
 
-[MIT](LICENSE) © 2026 luochaozheng
+MIT

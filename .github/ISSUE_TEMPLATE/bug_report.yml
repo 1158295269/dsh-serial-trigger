@@ -1,56 +1,55 @@
 name: Bug report
-description: Something in capture, tail, scan, FSM or the panel is wrong.
+description: 录制、查询、解码、波形或面板行为不对。
 title: "[bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Before filing: check `docs/troubleshooting.md` for the error code and the
-        FAQ. If a recording is involved, include its `captureId` and the output of
-        `serial_captures` for it — never attach device logs that may contain secrets.
+        先看 `docs/troubleshooting.md` 的错误码和 FAQ。涉及录制时请给出文件路径/大小、
+        `serial_status` 输出；不要贴可能含凭据或设备秘密的原始日志。
   - type: textarea
     id: what
     attributes:
-      label: What happened
-      description: Actual behavior, in one paragraph.
+      label: 发生了什么
+      description: 实际行为，一段话。
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: What you expected
+      label: 期望行为
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
-      label: Steps to reproduce
+      label: 复现步骤
       placeholder: |
-        1. serial_open ...
-        2. serial_tail ...
+        1. 面板打开 COMx，目录 ...
+        2. 让 agent serial_decode ...
         3. ...
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Version / environment
-      description: Plugin version, DSH version, OS, Node.js, adapter chip.
+      label: 版本/环境
+      description: 插件版本、DSH 版本、OS、Node、芯片/转接板。
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
-      label: Error envelope / trace
-      description: Paste the tool result (code/message/hint) or FSM trace. Redact secrets.
+      label: 错误信封 / 日志
+      description: 粘贴工具返回的 code/message/hint 或 `~/.dsh/logs/desktop-next.log` 相关行。脱敏。
       render: json
   - type: checkboxes
     id: checks
     attributes:
-      label: Checks
+      label: 检查
       options:
-        - label: I searched existing issues.
+        - label: 我搜索过已有 issue。
           required: true
-        - label: I removed credentials/device secrets from the paste.
+        - label: 我去掉了凭据/设备秘密。
           required: true

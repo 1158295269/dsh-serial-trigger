@@ -28,7 +28,7 @@ export function createSerialBackend(options = {}) {
     } catch (err) {
       throw new SerialError('E_SERIAL_UNAVAILABLE', 'the serialport native binding is not available: ' + (err && err.message), {
         hint: 'Install the plugin with its dependencies (pnpm add serialport) or use a MOCK port for logic-only tests.',
-        fix: ['pnpm add serialport', 'use serial_open({port:"MOCK:x"})'],
+        fix: ['pnpm add serialport', '在面板里打开端口'],
       });
     }
   }
@@ -40,14 +40,14 @@ export function createSerialBackend(options = {}) {
     if (lower.includes('access denied') || lower.includes('busy') || lower.includes('cannot lock')) {
       return new SerialError('E_PORT_BUSY', path + ' is already open by another program', {
         hint: 'Another process holds this port (SSCOM, a vendor tool, or a previous session that did not close). Close it, or pick a different port.',
-        fix: ['close the program using ' + path, 'serial_ports() to pick another port', 'retry serial_open'],
+        fix: ['close the program using ' + path, '刷新面板端口列表', '重试打开'],
         retryable: true,
       });
     }
     if (lower.includes('file not found') || lower.includes('no such file') || lower.includes('cannot find')) {
       return new SerialError('E_PORT_NOT_FOUND', 'no serial port named ' + path, {
-        hint: 'The port name is wrong or the device is unplugged. serial_ports() lists what actually exists right now.',
-        fix: ['serial_ports()', 'check the cable', 'retry with the exact name'],
+        hint: '端口名不对或设备没插；刷新面板的端口列表。',
+        fix: ['检查线缆', '刷新端口列表', '用准确的端口名重试'],
         retryable: false,
       });
     }
@@ -59,7 +59,7 @@ export function createSerialBackend(options = {}) {
     }
     return new SerialError('E_OPEN_FAILED', 'cannot open ' + path + ': ' + message, {
       hint: 'The driver rejected the connection. Check the port name and whether the device is present.',
-      fix: ['serial_ports()', 'retry'],
+      fix: ['刷新端口列表', '重试'],
       retryable: true,
     });
   }
@@ -88,7 +88,7 @@ export function createSerialBackend(options = {}) {
           settled = true;
           reject(new SerialError('E_OPEN_TIMEOUT', 'opening ' + path + ' timed out after ' + OPEN_TIMEOUT_MS + 'ms', {
             hint: 'The driver did not answer. The device may be wedged; replug it and retry.',
-            fix: ['replug the device', 'retry serial_open'],
+            fix: ['重新插拔设备', '在面板里重试打开'],
             retryable: true,
           }));
         }, OPEN_TIMEOUT_MS);
